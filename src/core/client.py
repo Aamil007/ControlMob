@@ -11,6 +11,10 @@ from .input_controller import InputController
 
 logger = logging.getLogger("ScrcpyClient")
 
+# Flags from Streamer.java
+PACKET_FLAG_CONFIG = 1 << 63
+PACKET_FLAG_KEY_FRAME = 1 << 62
+
 class VideoThread(QThread):
     frame_ready = pyqtSignal(QImage, int, int) # Image, Width, Height
     stream_stopped = pyqtSignal()
@@ -57,7 +61,11 @@ class VideoThread(QThread):
             while self.running:
                 # Read PTS (8 bytes)
                 pts_data = self.read_exactly(8)
-                pts = struct.unpack(">Q", pts_data)[0]
+                pts_flags = struct.unpack(">Q", pts_data)[0]
+
+                is_config = (pts_flags & PACKET_FLAG_CONFIG) != 0
+                is_key_frame = (pts_flags & PACKET_FLAG_KEY_FRAME) != 0
+                pts = pts_flags & ~(PACKET_FLAG_CONFIG | PACKET_FLAG_KEY_FRAME)
 
                 # Read Packet Size (4 bytes)
                 size_data = self.read_exactly(4)
@@ -66,7 +74,19 @@ class VideoThread(QThread):
                 # Read Packet Data
                 packet_data = self.read_exactly(packet_size)
 
+                if is_config:
+                    # In Scrcpy 2.1, "If it is a config packet, it contains the codec specific data"
+                    # We might need to feed this to the decoder or it might be internal config.
+                    # For H.264, this is usually SPS/PPS.
+                    # IMPORTANT: If we get a config packet mid-stream, it usually implies a format change (rotation).
+                    # But Scrcpy v2 also sends raw packets.
+                    # Actually, `ScreenEncoder` writes to `streamer.writePacket`.
+                    # And `streamer` sets `PACKET_FLAG_CONFIG` if `MediaCodec.BUFFER_FLAG_CODEC_CONFIG` is set.
+                    # PyAV usually handles this if we feed it to the decoder.
+                    pass
+
                 # Decode
+                # We always feed data to the decoder. It handles SPS/PPS updates internally.
                 frames = self.decoder.decode(packet_data)
                 for frame in frames:
                     img = self.decoder.to_qimage(frame)
@@ -102,15 +122,6 @@ class ScrcpyClient(QObject):
             # Connect to Video Socket
             video_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             video_sock.connect((self.host, self.port))
-
-            # TODO: Connect to Control Socket if separate?
-            # Scrcpy v2.1 creates ONE socket if tunnel_forward=true?
-            # Wait. "If tunnel_forward is enabled... the client connects to the video socket."
-            # "If control is enabled, the client connects to the control socket."
-            # They are distinct connections?
-            # In v1.x, if tunnel_forward, we connect twice.
-            # Let's verify.
-            # Usually: First connection = Video. Second connection = Control. (If control=true)
 
             self.video_thread = VideoThread(video_sock)
             self.video_thread.start()

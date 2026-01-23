@@ -96,16 +96,16 @@ class MainWindow(QMainWindow):
             self.adb_service.push_server(serial)
 
             # 2. Setup Tunnel
+            # Scrcpy server v2.1 uses "scrcpy_{scid}" as the socket name
+            scid = "00000000"
+            remote_socket = f"scrcpy_{scid}"
             local_port = 27183 # TODO: Dynamic port allocation
+
             self.adb_service.remove_tunnel(serial, local_port) # Cleanup old
-            self.adb_service.setup_tunnel(serial, local_port)
+            self.adb_service.setup_tunnel(serial, local_port, remote_socket=remote_socket)
 
             # 3. Start Server
-            # We keep a reference to the process?
-            # Actually, `start_server` returns a Popen object.
-            # We should probably manage this better in a Service/Controller.
-            # But for now:
-            self.server_process = self.adb_service.start_server(serial, tunnel_forward=True)
+            self.server_process = self.adb_service.start_server(serial, scid=scid, tunnel_forward=True)
 
             # Give it a moment to start
             import time
