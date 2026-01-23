@@ -56,34 +56,6 @@ class AdbService:
         """
         # Arguments for Scrcpy Server v2.1
         # Order matters!
-        # 1. version
-        # 2. log_level
-        # 3. max_size
-        # 4. bit_rate
-        # 5. max_fps
-        # 6. lock_video_orientation
-        # 7. tunnel_forward
-        # 8. control
-        # 9. display_id
-        # 10. show_touches
-        # 11. stay_awake
-        # 12. codec_options
-        # 13. encoder_name
-        # 14. power_off_on_close
-        # 15. clipboard_autosync
-        # 16. downsize_on_error
-        # 17. tcpip
-        # 18. power_on
-        # 19. send_device_meta
-        # 20. send_frame_meta
-        # 21. send_dummy_byte
-        # 22. raw_stream
-        # ... check source code for 2.1 specifically if needed, but standard usually works.
-        # Actually, let's look at the scrcpy 2.1 release or code if we can't be sure.
-        # But generally, providing key args works.
-
-        # NOTE: If we use tunnel_forward=true, we don't need the reverse tunnel.
-
         cmd = [
             "adb", "-s", serial, "shell",
             "CLASSPATH=/data/local/tmp/scrcpy-server.jar",
@@ -115,3 +87,12 @@ class AdbService:
         # We start it non-blocking
         process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return process
+
+    def push_file(self, serial: str, local_path: str, remote_path: str = "/sdcard/Download/"):
+        """Pushes a file to the device."""
+        device = adb.device(serial=serial)
+        filename = os.path.basename(local_path)
+        final_path = remote_path.rstrip('/') + '/' + filename
+        logger.info(f"Pushing {local_path} to {final_path}")
+        device.sync.push(local_path, final_path)
+        return final_path

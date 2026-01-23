@@ -54,9 +54,44 @@ class MainWindow(QMainWindow):
         # Signals
         self.refresh_btn.clicked.connect(self.refresh_devices)
         self.connect_btn.clicked.connect(self.toggle_connection)
+        self.video_widget.file_dropped.connect(self.on_file_dropped)
 
         # Initial Refresh
         self.refresh_devices()
+
+    @pyqtSlot(str)
+    def on_file_dropped(self, file_path):
+        if not self.current_serial or not self.client:
+            QMessageBox.warning(self, "Not Connected", "Please connect to a device first.")
+            return
+
+        self.status_bar.showMessage(f"Transferring {file_path}...")
+        # Run in thread to avoid UI freeze
+        threading.Thread(target=self._transfer_file_thread, args=(file_path,), daemon=True).start()
+
+    def _transfer_file_thread(self, file_path):
+        try:
+            target_path = self.adb_service.push_file(self.current_serial, file_path)
+            from PyQt6.QtCore import QMetaObject, Q_ARG
+            # Update UI on main thread (using lambda for simplicity here, or signals)
+            # Since QStatusBar isn't thread safe directly, strictly speaking we should use invokeMethod or signals
+            # But let's use a slot or simply invokeMethod if possible.
+            # Using QTimer.singleShot(0, ...) is a common PyQt trick for thread hopping.
+
+            def on_success():
+                 self.status_bar.showMessage(f"File pushed to {target_path}")
+                 QMessageBox.information(self, "Transfer Complete", f"File saved to:\n{target_path}")
+
+            # Use invokeMethod to run on main thread
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(0, on_success)
+
+        except Exception as e:
+            def on_error():
+                self.status_bar.showMessage(f"Transfer failed: {e}")
+                QMessageBox.critical(self, "Transfer Error", str(e))
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(0, on_error)
 
     def refresh_devices(self):
         self.device_combo.clear()

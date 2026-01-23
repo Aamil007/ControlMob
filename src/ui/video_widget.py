@@ -1,6 +1,6 @@
 from PyQt6.QtWidgets import QWidget
-from PyQt6.QtGui import QImage, QPainter, QMouseEvent
-from PyQt6.QtCore import Qt, QRect, QPoint
+from PyQt6.QtGui import QImage, QPainter, QMouseEvent, QDragEnterEvent, QDropEvent
+from PyQt6.QtCore import Qt, QRect, QPoint, pyqtSignal
 from typing import Optional
 
 # Android MotionEvent Actions
@@ -9,12 +9,15 @@ ACTION_UP = 1
 ACTION_MOVE = 2
 
 class VideoWidget(QWidget):
+    file_dropped = pyqtSignal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._image = None
         self.controller = None
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setMouseTracking(True) # For move events
+        self.setAcceptDrops(True)
         self.setStyleSheet("background-color: black;")
 
         self.last_frame_size = (0, 0)
@@ -119,3 +122,15 @@ class VideoWidget(QWidget):
                 self.controller.inject_touch(ACTION_MOVE, 0, x, y,
                                            self.last_frame_size[0], self.last_frame_size[1],
                                            1.0, 0, 1)
+
+    def dragEnterEvent(self, event: QDragEnterEvent):
+        if event.mimeData().hasUrls():
+            event.accept()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event: QDropEvent):
+        for url in event.mimeData().urls():
+            file_path = url.toLocalFile()
+            if file_path:
+                self.file_dropped.emit(file_path)
